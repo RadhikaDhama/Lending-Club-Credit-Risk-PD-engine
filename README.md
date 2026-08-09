@@ -48,9 +48,9 @@ flowchart LR
 ### 💡 Phase 2: Feature Engineering & Encoding
 We engineered key domain features to capture debt exposure, credit history length, and derogatory flags:
 1. **Credit History Length (`credit_history_years`):** Calculated the duration of applicant credit history by parsing `earliest_cr_line` relative to reference year:
-   $$\text{credit\_history\_years} = \text{Reference Year} - \text{Year}(\text{earliest\_cr\_line})$$
+   * `credit_history_years = Reference Year - Year(earliest_cr_line)`
 2. **Loan-to-Income Ratio (`Lti`):** Measures requested loan burden relative to applicant annual earnings:
-   $$\text{Lti} = \frac{\text{loan\_amnt}}{\text{annual\_inc}}$$
+   * `Lti = loan_amnt / annual_inc`
 3. **Credit Grade Ordinal Rank (`grade_num`):** Mapped categorical grades (`A` through `G`) to numerical ranks (`0` to `6`), preserving the ordinal risk hierarchy.
 4. **Derogatory Indicators (`pub_rec_flag`, `pub_rec_bankruptcies_flag`):** Transformed continuous count fields into binary derogatory risk flags (`1` if count $>0$, else `0`).
 5. **Categorical Dummy Encoding:** One-Hot Encoded nominal categoricals (`home_ownership`, `verification_status`, `purpose`), dropping initial dummy columns to prevent multicollinearity.
@@ -61,12 +61,14 @@ We engineered key domain features to capture debt exposure, credit history lengt
 
 ### ⚖️ Phase 4: Cost-Weighted Threshold Optimization
 To minimize total portfolio financial loss, we evaluated asymmetric loss functions:
-$$\text{Total Portfolio Loss} = 5 \times \text{False Negatives } (FN) + 1 \times \text{False Positives } (FP)$$
+* `Total Portfolio Loss = 5 * False Negatives (FN) + 1 * False Positives (FP)`
+
 The decision threshold was swept across continuous range $\theta \in [0.05, 0.95]$, identifying **$\theta^* = 0.48$** as the Youden J and cost-optimal cutoff.
 
 ### 💯 Phase 5: Log-Odds Scorecard Scaling (300 to 850)
 Predicted default probabilities ($\text{PD}$) are transformed into a standard FICO-style credit score using logarithmic odds scaling:
-$$\text{Score} = \text{Base Score} - \left( \frac{\text{PDO}}{\ln(2)} \right) \times \ln \left( \frac{\text{PD}}{1 - \text{PD}} \right)$$
+* `Credit Score = 600 - (20 / ln(2)) * ln(PD / (1 - PD))`
+
 where $\text{Base Score} = 600$, $\text{PDO} = 20$. Scores are assigned across 6 institutional rating bands (`Band A` to `Band HR`).
 
 ---
