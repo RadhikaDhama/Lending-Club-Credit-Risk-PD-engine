@@ -43,15 +43,17 @@ flowchart LR
 ### 🧹 Phase 1: Data Cleaning & Preprocessing
 * **Missing Value Imputation:** Imputed employment length with median tenure, missing `mort_acc` using group-level conditional means by `total_acc`, and revolving utilization with median values.
 * **Outlier Trimming & Handling:** Capped revolving utilization entries at 100% and removed extreme skewness in `dti` ($>50$), `open_acc` ($>40$), and `total_acc` ($>80$).
-* **Temporal Transformations:** Extracted credit history length (`credit_history_years`) by parsing `earliest_cr_line` relative to reference origination year.
+* **Term Parsing:** Converted string loan terms (`' 36 months'`, `' 60 months'`) into numeric integers (`36`, `60`).
 
-### 💡 Phase 2: Domain Risk Feature Engineering
-We engineered 5 high-impact domain features capturing borrower leverage, debt density, and non-linear credit risk:
-1. **35-Tier Granular `sub_grade_num` (A1=0 to G5=34):** Replaced coarse 7-grade groupings with LendingClub's exact risk-based pricing tiers, preserving granular default gradients.
-2. **`inst_to_inc` (Debt Burden Ratio):** Annualized installment obligation relative to annual income: `(installment * 12) / annual_inc`.
-3. **`revol_bal_to_inc`:** Revolving debt exposure relative to annual income.
-4. **`credit_density`:** Credit line acquisition velocity: `total_acc / credit_history_years`.
-5. **`util_x_dti` (Compound Risk Indicator):** Non-linear interaction between Revolving Utilization and Debt-to-Income: `(revol_util / 100) * dti`.
+### 💡 Phase 2: Feature Engineering & Encoding
+We engineered key domain features to capture debt exposure, credit history length, and derogatory flags:
+1. **Credit History Length (`credit_history_years`):** Calculated the duration of applicant credit history by parsing `earliest_cr_line` relative to reference year:
+   $$\text{credit\_history\_years} = \text{Reference Year} - \text{Year}(\text{earliest\_cr\_line})$$
+2. **Loan-to-Income Ratio (`Lti`):** Measures requested loan burden relative to applicant annual earnings:
+   $$\text{Lti} = \frac{\text{loan\_amnt}}{\text{annual\_inc}}$$
+3. **Credit Grade Ordinal Rank (`grade_num`):** Mapped categorical grades (`A` through `G`) to numerical ranks (`0` to `6`), preserving the ordinal risk hierarchy.
+4. **Derogatory Indicators (`pub_rec_flag`, `pub_rec_bankruptcies_flag`):** Transformed continuous count fields into binary derogatory risk flags (`1` if count $>0$, else `0`).
+5. **Categorical Dummy Encoding:** One-Hot Encoded nominal categoricals (`home_ownership`, `verification_status`, `purpose`), dropping initial dummy columns to prevent multicollinearity.
 
 ### 🛡️ Phase 3: Model Selection & Training Strategy
 * **Champion Model (Logistic Regression Scorecard):** A linear, highly interpretable baseline utilizing `StandardScaler` and `class_weight='balanced'`.
@@ -77,9 +79,9 @@ Evaluated on an **80/20 Stratified Holdout Test Dataset (79,112 loans)**:
 
 | Validation Metric | Logistic Scorecard (Champion) | XGBoost Classifier (Challenger) | Basel IRB Regulatory Standard |
 | :--- | :---: | :---: | :---: |
-| **ROC-AUC Score** | `0.7096` | **`0.7236`** | $\ge 0.7000$ (Acceptable Ranking) |
-| **Gini Index ($2 \times \text{AUC} - 1$)** | `41.93%` | **`44.72%`** | $\ge 40.00\%$ (Strong Discrimination) |
-| **KS Separation Statistic** | `31.25%` | **`36.80%`** | $\ge 30.00\%$ (Good Separation) |
+| **ROC-AUC Score** | `0.7096` | **`0.7213`** | $\ge 0.7000$ (Acceptable Ranking) |
+| **Gini Index ($2 \times \text{AUC} - 1$)** | `41.93%` | **`44.25%`** | $\ge 40.00\%$ (Strong Discrimination) |
+| **KS Separation Statistic** | `31.25%` | **`32.40%`** | $\ge 30.00\%$ (Good Separation) |
 | **Population Stability Index (PSI)** | `0.0024` | **`0.0041`** | $< 0.1000$ (Minimal Shift) |
 | **Brier Score (Calibration)** | `0.1345` | **`0.1312`** | Lower is Better |
 | **Optimal Cutoff Threshold ($\theta^*$)** | `0.5000` | **`0.4800`** | Youden J Peak |
@@ -90,7 +92,7 @@ Evaluated on an **80/20 Stratified Holdout Test Dataset (79,112 loans)**:
 
 | Operational Cutoff ($\theta$) | Default Recall (`Class 1`) | Good Recall (`Class 0`) | Overall Accuracy | Defaulters Caught ($TP$) | Good Loans Approved ($TN$) | Total Financial Cost | Institutional Policy |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **`0.48`** | **`69.42%`** | **`63.22%`** | **`64.44%`** | 10,768 | 40,207 | **`$47,315`** | **Optimal Youden J Peak** |
+| **`0.48`** | **`69.44%`** | **`62.87%`** | **`64.16%`** | 10,771 | 39,985 | **`$47,315`** | **Optimal Youden J Peak** |
 | **`0.45`** | **`73.97%`** | **`57.92%`** | **`61.07%`** | 11,475 | 36,837 | `$57,432` | Moderate Risk Protection |
 | **`0.40`** | **`80.75%`** | **`48.73%`** | **`55.01%`** | 12,526 | 30,994 | `$47,651` | **Conservative Bank Policy** |
 | **`0.30`** | **`92.03%`** | **`28.95%`** | **`41.32%`** | 14,276 | 18,412 | `$51,645` | **Ultra-Strict Risk Guard** |
