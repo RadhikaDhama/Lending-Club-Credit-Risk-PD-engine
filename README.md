@@ -22,7 +22,7 @@ In retail credit risk modeling under the **Basel II/III Internal Ratings-Based (
 
 The primary analytical challenge is twofold:
 1. **Strict Leakage Prevention:** Eliminating post-origination features (e.g., total payments, recoveries, last payment dates) that are unknown at application time.
-2. **Asymmetric Risk Costs:** In consumer lending, a **False Negative (FN)**—approving a borrower who subsequently defaults—costs $80\% - 100\%$ of unrecovered loan principal, whereas a **False Positive (FP)**—declining a good borrower—only forfeits prospective interest revenue. A standard 0.50 decision threshold is financially sub-optimal.
+2. **Asymmetric Risk Costs:** In consumer lending, a **False Negative (FN)**—approving a borrower who subsequently defaults—costs 80% to 100% of unrecovered loan principal, whereas a **False Positive (FP)**—declining a good borrower—only forfeits prospective interest revenue. A standard 0.50 decision threshold is financially sub-optimal.
 
 ---
 
