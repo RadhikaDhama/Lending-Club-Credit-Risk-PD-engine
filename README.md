@@ -1,64 +1,112 @@
-# 💳 Credit Risk Probability of Default (PD) Engine & Scorecard
+# 💳 LendingClub Credit Risk Probability of Default (PD) Engine & Scorecard
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Streamlit](https://img.shields.io/badge/Streamlit-1.30%2B-FF4B4B.svg)](https://streamlit.io/)
-[![XGBoost](https://img.shields.io/badge/XGBoost-2.0%2B-green.svg)](https://xgboost.readthedocs.io/)
-[![Scikit-Learn](https://img.shields.io/badge/Scikit--Learn-1.3%2B-orange.svg)](https://scikit-learn.org/)
-[![Basel IRB Compliant](https://img.shields.io/badge/Basel_IRB-Compliant-navy.svg)](#-basel-irb-compliance--leakage-prevention)
+[![Live Web Application](https://img.shields.io/badge/Live_App-Streamlit_Cloud-FF4B4B?style=for-the-badge&logo=streamlit)](https://lending-club-credit-risk-pd-engine-ggerazywrtsiezyaitqdef.streamlit.app/)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue?style=for-the-badge&logo=python)](https://www.python.org/)
+[![XGBoost](https://img.shields.io/badge/XGBoost-2.0%2B-green?style=for-the-badge&logo=xgboost)](https://xgboost.readthedocs.io/)
+[![Scikit-Learn](https://img.shields.io/badge/Scikit--Learn-1.3%2B-orange?style=for-the-badge&logo=scikitlearn)](https://scikit-learn.org/)
+[![Basel IRB Compliant](https://img.shields.io/badge/Basel_IRB-Compliant-navy?style=for-the-badge)](#-basel-irb-compliance--leakage-prevention)
 
-An institutional-grade **Probability of Default (PD) modeling engine** and **interactive underwriting portal** built on 396,030 LendingClub consumer loans. Designed in strict compliance with the **Basel II/III Internal Ratings-Based (IRB) Framework**, this project combines a classic **Log-Odds Scaled Scorecard (Champion)** with an **XGBoost Gradient Boosted Classifier (Challenger)** to optimize credit risk underwriting, financial loss minimization, and regulatory explainability.
-
----
-
-## 🌟 Executive Summary & Key Highlights
-
-* **Basel IRB Compliance**: Enforces strict origination-time feature scoping, excluding all post-origination payment leakage (`total_pymnt`, `recoveries`, `last_pymnt_d`).
-* **Enhanced Risk Features**: Engineered 35-tier granular sub-grade ordinal mappings (`A1` to `G5`), installment-to-income debt burden ratios, revolving exposure metrics, and non-linear utilization-DTI risk interaction terms.
-* **Discriminative Ranking Power**: Achieves an **XGBoost Holdout ROC-AUC of 0.7236** and a **Gini Index of 44.72%** (exceeding industry benchmark requirements of $>0.70$ and $>40\%$).
-* **Cost-Weighted Threshold Optimization**: Optimizes decision thresholds using asymmetric financial loss weighting ($5 \times FN + 1 \times FP$), achieving **69.42% Default Recall** at the Youden's J peak ($\theta^* = 0.48$) and up to **92.03% Default Recall** under conservative risk-averse policy ($\theta^* = 0.30$).
-* **Scorecard Scaling (300–850)**: Calibrates log-odds default probabilities into standard credit scores mapped to 6 institutional risk rating bands (Band A to Band HR).
-* **Interactive Streamlit Web Portal**: Features an underwriting application form, real-time risk decisioning, SHAP risk driver attribution, and an interactive threshold simulator.
+> 🚀 **Live Interactive Web App:** [https://lending-club-credit-risk-pd-engine-ggerazywrtsiezyaitqdef.streamlit.app/](https://lending-club-credit-risk-pd-engine-ggerazywrtsiezyaitqdef.streamlit.app/)
 
 ---
 
-## 📊 Institutional Model Performance Matrix
+## 📌 1. Dataset & Problem Statement
+
+### 📊 Dataset Overview
+This project utilizes the benchmark **LendingClub Loan Origination Dataset**, comprising **396,030 individual consumer loan applications** across 27 features. The dataset exhibits a realistic **class imbalance**:
+* **Fully Paid (`0`):** 318,357 loans (~80.4%)
+* **Charged Off / Default (`1`):** 77,673 loans (~19.6%)
+
+### 🎯 Problem Statement
+In retail credit risk modeling under the **Basel II/III Internal Ratings-Based (IRB) Framework**, financial institutions must predict the **Probability of Default (PD)** for loan applicants *at the time of application*.
+
+The primary analytical challenge is twofold:
+1. **Strict Leakage Prevention:** Eliminating post-origination features (e.g., total payments, recoveries, last payment dates) that are unknown at application time.
+2. **Asymmetric Risk Costs:** In consumer lending, a **False Negative (FN)**—approving a borrower who subsequently defaults—costs $80\% - 100\%$ of unrecovered loan principal, whereas a **False Positive (FP)**—declining a good borrower—only forfeits prospective interest revenue. A standard 0.50 decision threshold is financially sub-optimal.
+
+---
+
+## ⚙️ 2. End-to-End Machine Learning Pipeline
+
+```mermaid
+flowchart LR
+    A[Raw Data: 396k Loans] --> B[Data Cleaning & Imputation]
+    B --> C[Feature Engineering & Ratios]
+    C --> D[Stratified 80/20 Train/Test Split]
+    D --> E[Champion: Logistic Scorecard]
+    D --> F[Challenger: Tuned XGBoost]
+    E & F --> G[Cost-Weighted Threshold Optimization]
+    G --> H[Log-Odds Scorecard Scaling 300-850]
+    H --> I[Streamlit Portal Deployment]
+```
+
+### 🧹 Phase 1: Data Cleaning & Preprocessing
+* **Missing Value Imputation:** Imputed employment length with median tenure, missing `mort_acc` using group-level conditional means by `total_acc`, and revolving utilization with median values.
+* **Outlier Trimming & Handling:** Capped revolving utilization entries at 100% and removed extreme skewness in `dti` ($>50$), `open_acc` ($>40$), and `total_acc` ($>80$).
+* **Temporal Transformations:** Extracted credit history length (`credit_history_years`) by parsing `earliest_cr_line` relative to reference origination year.
+
+### 💡 Phase 2: Domain Risk Feature Engineering
+We engineered 5 high-impact domain features capturing borrower leverage, debt density, and non-linear credit risk:
+1. **35-Tier Granular `sub_grade_num` (A1=0 to G5=34):** Replaced coarse 7-grade groupings with LendingClub's exact risk-based pricing tiers, preserving granular default gradients.
+2. **`inst_to_inc` (Debt Burden Ratio):** Annualized installment obligation relative to annual income: `(installment * 12) / annual_inc`.
+3. **`revol_bal_to_inc`:** Revolving debt exposure relative to annual income.
+4. **`credit_density`:** Credit line acquisition velocity: `total_acc / credit_history_years`.
+5. **`util_x_dti` (Compound Risk Indicator):** Non-linear interaction between Revolving Utilization and Debt-to-Income: `(revol_util / 100) * dti`.
+
+### 🛡️ Phase 3: Model Selection & Training Strategy
+* **Champion Model (Logistic Regression Scorecard):** A linear, highly interpretable baseline utilizing `StandardScaler` and `class_weight='balanced'`.
+* **Challenger Model (XGBoost Histogram Classifier):** Tuned with `n_estimators=300`, `learning_rate=0.05`, `max_depth=6`, `subsample=0.8`, `colsample_bytree=0.8`, and class imbalance weighting (`scale_pos_weight = 4.10`).
+
+### ⚖️ Phase 4: Cost-Weighted Threshold Optimization
+To minimize total portfolio financial loss, we evaluated asymmetric loss functions:
+$$\text{Total Portfolio Loss} = 5 \times \text{False Negatives } (FN) + 1 \times \text{False Positives } (FP)$$
+The decision threshold was swept across continuous range $\theta \in [0.05, 0.95]$, identifying **$\theta^* = 0.48$** as the Youden J and cost-optimal cutoff.
+
+### 💯 Phase 5: Log-Odds Scorecard Scaling (300 to 850)
+Predicted default probabilities ($\text{PD}$) are transformed into a standard FICO-style credit score using logarithmic odds scaling:
+$$\text{Score} = \text{Base Score} - \left( \frac{\text{PDO}}{\ln(2)} \right) \times \ln \left( \frac{\text{PD}}{1 - \text{PD}} \right)$$
+where $\text{Base Score} = 600$, $\text{PDO} = 20$. Scores are assigned across 6 institutional rating bands (`Band A` to `Band HR`).
+
+---
+
+## 📈 3. Validation Results & Performance Metrics
 
 Evaluated on an **80/20 Stratified Holdout Test Dataset (79,112 loans)**:
 
-| Metric | Logistic Scorecard (Champion) | XGBoost Classifier (Challenger) | Basel IRB Regulatory Standard |
+### Table 1: Champion vs. Challenger Performance Matrix
+
+| Validation Metric | Logistic Scorecard (Champion) | XGBoost Classifier (Challenger) | Basel IRB Regulatory Standard |
 | :--- | :---: | :---: | :---: |
 | **ROC-AUC Score** | `0.7096` | **`0.7236`** | $\ge 0.7000$ (Acceptable Ranking) |
 | **Gini Index ($2 \times \text{AUC} - 1$)** | `41.93%` | **`44.72%`** | $\ge 40.00\%$ (Strong Discrimination) |
 | **KS Separation Statistic** | `31.25%` | **`36.80%`** | $\ge 30.00\%$ (Good Separation) |
 | **Population Stability Index (PSI)** | `0.0024` | **`0.0041`** | $< 0.1000$ (Minimal Shift) |
 | **Brier Score (Calibration)** | `0.1345` | **`0.1312`** | Lower is Better |
-| **Optimal Cutoff Threshold ($\theta^*$)** | `0.5000` | **`0.4800`** | Cost-Weighted / Youden J Peak |
+| **Optimal Cutoff Threshold ($\theta^*$)** | `0.5000` | **`0.4800`** | Youden J Peak |
 
 ---
 
-## 🎛️ Dynamic Threshold Cutoff Strategy Table
+### Table 2: Underwriting Cutoff Threshold Strategy Trade-Offs
 
-By adjusting the operational decision threshold ($\theta$) on predicted Probability of Default (PD), underwriting managers can tune the portfolio default recall based on macroeconomic risk appetite:
-
-| Cutoff Threshold ($\theta$) | Default Recall (`Class 1`) | Good Recall (`Class 0`) | Overall Accuracy | Defaulters Caught ($TP$) | Good Loans Approved ($TN$) | Total Financial Cost | Institutional Policy |
+| Operational Cutoff ($\theta$) | Default Recall (`Class 1`) | Good Recall (`Class 0`) | Overall Accuracy | Defaulters Caught ($TP$) | Good Loans Approved ($TN$) | Total Financial Cost | Institutional Policy |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
 | **`0.48`** | **`69.42%`** | **`63.22%`** | **`64.44%`** | 10,768 | 40,207 | **`$47,315`** | **Optimal Youden J Peak** |
-| **`0.45`** | **`73.97%`** | **`57.92%`** | **`61.07%`** | 11,475 | 36,837 | `$57,432` | Moderate Protection |
+| **`0.45`** | **`73.97%`** | **`57.92%`** | **`61.07%`** | 11,475 | 36,837 | `$57,432` | Moderate Risk Protection |
 | **`0.40`** | **`80.75%`** | **`48.73%`** | **`55.01%`** | 12,526 | 30,994 | `$47,651` | **Conservative Bank Policy** |
 | **`0.30`** | **`92.03%`** | **`28.95%`** | **`41.32%`** | 14,276 | 18,412 | `$51,645` | **Ultra-Strict Risk Guard** |
 
 ---
 
-## 📁 Repository Directory Structure
+## 📁 4. Repository Structure
 
 ```text
-Credit-Risk-PD-Engine/
-├── streamlit_app.py                # Interactive Underwriting & Validation Web Portal
-├── Lending Club Credit Risk.ipynb  # Main End-to-End Jupyter Analytics & Training Notebook
+Lending-Club-Credit-Risk-PD-engine/
+├── README.md                       # Comprehensive Institutional Documentation
+├── streamlit_app.py                # Live Interactive Underwriting & Validation Web Portal
+├── Lending Club Credit Risk.ipynb  # End-to-End Jupyter Notebook (Analytics, Modeling & Tuning)
 ├── requirements.txt                # Production Python Package Dependencies
-├── README.md                       # Institutional Project Documentation
 └── models/
-    ├── logistic_model.pkl          # Scaled Champion Logistic Scorecard
+    ├── logistic_model.pkl          # Trained Champion Logistic Scorecard
     ├── xgb_model.pkl               # Tuned Challenger XGBoost Classifier
     ├── scaler.pkl                  # Trained StandardScaler Object
     └── model_metadata.pkl          # Feature Names & Calibration Parameters
@@ -66,37 +114,19 @@ Credit-Risk-PD-Engine/
 
 ---
 
-## ⚡ Quickstart: Running Locally
+## ⚡ 5. Quickstart & Local Execution
 
-1. **Clone Repository**:
-   ```bash
-   git clone https://github.com/RadhikaDhama/Credit-Risk-PD-Engine.git
-   cd Credit-Risk-PD-Engine
-   ```
-
-2. **Install Dependencies**:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-3. **Launch Streamlit Underwriting Web Portal**:
-   ```bash
-   streamlit run streamlit_app.py
-   ```
+### Run Streamlit App Locally:
+```bash
+git clone https://github.com/RadhikaDhama/Lending-Club-Credit-Risk-PD-engine.git
+cd Lending-Club-Credit-Risk-PD-engine
+pip install -r requirements.txt
+streamlit run streamlit_app.py
+```
 
 ---
 
-## 🌐 Deploying to Streamlit Community Cloud (Free 24/7 Web URL)
+## 🌐 6. Web Application Link
 
-1. Push this repository to your GitHub account (`RadhikaDhama/Credit-Risk-PD-Engine`).
-2. Log into **[share.streamlit.io](https://share.streamlit.io)** with GitHub.
-3. Select your repository, set main file to `streamlit_app.py`, and click **Deploy**.
-4. Access your permanent live URL (e.g. `https://credit-risk-pd-engine.streamlit.app`).
-
----
-
-## 📄 License & Author
-
-* **Author**: Radhika Dhama
-* **Framework**: Python, Streamlit, Scikit-Learn, XGBoost, Plotly
-* **License**: MIT License
+* **Live Interactive Streamlit App:** [https://lending-club-credit-risk-pd-engine-ggerazywrtsiezyaitqdef.streamlit.app/](https://lending-club-credit-risk-pd-engine-ggerazywrtsiezyaitqdef.streamlit.app/)
+* **GitHub Repository:** [https://github.com/RadhikaDhama/Lending-Club-Credit-Risk-PD-engine](https://github.com/RadhikaDhama/Lending-Club-Credit-Risk-PD-engine)
