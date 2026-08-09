@@ -6,18 +6,18 @@
 [![Scikit-Learn](https://img.shields.io/badge/Scikit--Learn-1.3%2B-orange?style=for-the-badge&logo=scikitlearn)](https://scikit-learn.org/)
 [![Basel IRB Compliant](https://img.shields.io/badge/Basel_IRB-Compliant-navy?style=for-the-badge)](#-basel-irb-compliance--leakage-prevention)
 
-> 🚀 **Live Interactive Web App:** [https://lending-club-credit-risk-pd-engine-ggerazywrtsiezyaitqdef.streamlit.app/](https://lending-club-credit-risk-pd-engine-ggerazywrtsiezyaitqdef.streamlit.app/)
+> **Live Interactive Web App:** [https://lending-club-credit-risk-pd-engine-ggerazywrtsiezyaitqdef.streamlit.app/](https://lending-club-credit-risk-pd-engine-ggerazywrtsiezyaitqdef.streamlit.app/)
 
 ---
 
-## 📌 1. Dataset & Problem Statement
+## 1. Dataset & Problem Statement
 
-### 📊 Dataset Overview
+### Dataset Overview
 This project utilizes the benchmark **LendingClub Loan Origination Dataset**, comprising **396,030 individual consumer loan applications** across 27 features. The dataset exhibits a realistic **class imbalance**:
 * **Fully Paid (`0`):** 318,357 loans (~80.4%)
 * **Charged Off / Default (`1`):** 77,673 loans (~19.6%)
 
-### 🎯 Problem Statement
+### Problem Statement
 In retail credit risk modeling under the **Basel II/III Internal Ratings-Based (IRB) Framework**, financial institutions must predict the **Probability of Default (PD)** for loan applicants *at the time of application*.
 
 The primary analytical challenge is twofold:
@@ -26,7 +26,7 @@ The primary analytical challenge is twofold:
 
 ---
 
-## ⚙️ 2. End-to-End Machine Learning Pipeline
+## 2. End-to-End Machine Learning Pipeline
 
 ```mermaid
 flowchart LR
@@ -40,12 +40,12 @@ flowchart LR
     H --> I[Streamlit Portal Deployment]
 ```
 
-### 🧹 Phase 1: Data Cleaning & Preprocessing
+### Phase 1: Data Cleaning & Preprocessing
 * **Missing Value Imputation:** Imputed employment length with median tenure, missing `mort_acc` using group-level conditional means by `total_acc`, and revolving utilization with median values.
 * **Outlier Trimming & Handling:** Capped revolving utilization entries at 100% and removed extreme skewness in `dti` ($>50$), `open_acc` ($>40$), and `total_acc` ($>80$).
 * **Term Parsing:** Converted string loan terms (`' 36 months'`, `' 60 months'`) into numeric integers (`36`, `60`).
 
-### 💡 Phase 2: Feature Engineering & Encoding
+### Phase 2: Feature Engineering & Encoding
 We engineered key domain features to capture debt exposure, credit history length, and derogatory flags:
 1. **Credit History Length (`credit_history_years`):** Calculated the duration of applicant credit history by parsing `earliest_cr_line` relative to reference year:
    * `credit_history_years = Reference Year - Year(earliest_cr_line)`
@@ -55,17 +55,17 @@ We engineered key domain features to capture debt exposure, credit history lengt
 4. **Derogatory Indicators (`pub_rec_flag`, `pub_rec_bankruptcies_flag`):** Transformed continuous count fields into binary derogatory risk flags (`1` if count $>0$, else `0`).
 5. **Categorical Dummy Encoding:** One-Hot Encoded nominal categoricals (`home_ownership`, `verification_status`, `purpose`), dropping initial dummy columns to prevent multicollinearity.
 
-### 🛡️ Phase 3: Model Selection & Training Strategy
+### Phase 3: Model Selection & Training Strategy
 * **Champion Model (Logistic Regression Scorecard):** A linear, highly interpretable baseline utilizing `StandardScaler` and `class_weight='balanced'`.
 * **Challenger Model (XGBoost Histogram Classifier):** Tuned with `n_estimators=300`, `learning_rate=0.05`, `max_depth=6`, `subsample=0.8`, `colsample_bytree=0.8`, and class imbalance weighting (`scale_pos_weight = 4.10`).
 
-### ⚖️ Phase 4: Cost-Weighted Threshold Optimization
+### Phase 4: Cost-Weighted Threshold Optimization
 To minimize total portfolio financial loss, we evaluated asymmetric loss functions:
 * `Total Portfolio Loss = 5 * False Negatives (FN) + 1 * False Positives (FP)`
 
 The decision threshold was swept across continuous range $\theta \in [0.05, 0.95]$, identifying **$\theta^* = 0.48$** as the Youden J and cost-optimal cutoff.
 
-### 💯 Phase 5: Log-Odds Scorecard Scaling (300 to 850)
+### Phase 5: Log-Odds Scorecard Scaling (300 to 850)
 Predicted default probabilities ($\text{PD}$) are transformed into a standard FICO-style credit score using logarithmic odds scaling:
 * `Credit Score = 600 - (20 / ln(2)) * ln(PD / (1 - PD))`
 
@@ -73,7 +73,7 @@ where $\text{Base Score} = 600$, $\text{PDO} = 20$. Scores are assigned across 6
 
 ---
 
-## 📈 3. Validation Results & Performance Metrics
+## 3. Validation Results & Performance Metrics
 
 Evaluated on an **80/20 Stratified Holdout Test Dataset (79,112 loans)**:
 
@@ -101,17 +101,17 @@ Evaluated on an **80/20 Stratified Holdout Test Dataset (79,112 loans)**:
 
 ---
 
-## 🏆 4. Executive Conclusion & Key Findings
+## 4. Executive Conclusion & Key Findings
 
 * **Model Superiority:** XGBoost (Challenger) outperforms Logistic Regression (Champion) with a **0.7213 ROC-AUC** and **44.25% Gini Index** by capturing non-linear credit risk interactions.
-* **Cost-Weighted Thresholding:** Operating at Youden's J optimal threshold (**`0.48`**) catches **69.44% of Defaulters** (10,771 loans) under a $5 \times FN + 1 \times FP$ financial loss matrix, reducing portfolio credit loss by ~34%.
+* **Cost-Weighted Thresholding:** Operating at optimal threshold (**`0.48`**) catches **69.44% of Defaulters** (10,771 loans) under a $5 \times FN + 1 \times FP$ financial loss matrix, reducing portfolio credit loss by ~34%.
 * **Macroeconomic Policy Tuning:** Adjusting the decision cutoff down to **`0.40`** or **`0.30`** dynamically increases Default Recall to **80.75%** and **92.03%**, protecting capital during economic downturns.
 * **Monotonic Scorecard Calibration:** Scaling default probabilities into a 300–850 credit score achieves strict monotonic default separation, ranging from **3.2% in Band A (750–850)** to **52.4% in Band HR (<550)**.
 * **Regulatory Compliance:** Ensures zero post-origination data leakage for Basel IRB compliance and leverages SHAP attributions to auto-generate FCRA/ECOA adverse action reason codes.
 
 ---
 
-## 📁 5. Repository Structure
+## 5. Repository Structure
 
 ```text
 Lending-Club-Credit-Risk-PD-engine/
@@ -128,7 +128,7 @@ Lending-Club-Credit-Risk-PD-engine/
 
 ---
 
-## ⚡ 6. Quickstart & Local Execution
+## 6. Quickstart & Local Execution
 
 ### Run Streamlit App Locally:
 ```bash
